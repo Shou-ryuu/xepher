@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { onAuthStateChanged, signOut, User } from 'firebase/auth';
+import { Capacitor } from '@capacitor/core';
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
+import { getRedirectResult, onAuthStateChanged, signOut, User } from 'firebase/auth';
 import {
   collection,
   doc,
@@ -27,6 +29,7 @@ import {
 import {
   auth,
   db,
+  ensureAuthPersistence,
   handleFirestoreError,
   OperationType,
   testConnection,
@@ -82,6 +85,10 @@ const FLOCK_CACHE_KEY = 'telurlog_flocks_cache_v1';
 export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
+  const [authRedirectError, setAuthRedirectError] = useState<{
+    code?: string;
+    message: string;
+  } | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -119,41 +126,84 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    let mounted = true;
+    let unsubAuth: (() => void) | undefined;
+
     testConnection();
-    const unsub = onAuthStateChanged(auth, async (nextUser) => {
-      setUser(nextUser);
-      setAuthReady(true);
-      if (nextUser) {
-        if (navigator.onLine) {
-          await ensureUserProfile(nextUser.uid, nextUser.displayName);
+
+    const initAuth = async () => {
+      await ensureAuthPersistence();
+
+      try {
+        await getRedirectResult(auth);
+      } catch (error) {
+        if (mounted) {
+          const code =
+            typeof error === 'object' && error !== null && 'code' in error
+              ? String((error as { code?: unknown }).code || '')
+              : undefined;
+          const message =
+            error instanceof Error
+              ? error.message
+              : 'Gagal menyelesaikan login Google.';
+          setAuthRedirectError({ code, message });
         }
-        try {
-          const snap = await getDoc(doc(db, 'users', nextUser.uid));
-          if (snap.exists()) {
-            const data = snap.data();
-            if (typeof data.farmName === 'string' && data.farmName.trim()) {
-              setFarmName(data.farmName);
+      }
+
+      if (!mounted) return;
+
+      unsubAuth = onAuthStateChanged(auth, async (nextUser) => {
+        if (!mounted) return;
+        setUser(nextUser);
+        setAuthReady(true);
+
+        if (nextUser) {
+          setAuthRedirectError(null);
+          if (navigator.onLine) {
+            try {
+              await ensureUserProfile(nextUser.uid, nextUser.displayName);
+            } catch {
+              // Keep existing session active even if profile sync fails transiently
             }
           }
-        } catch (error) {
-          if (navigator.onLine) {
-            handleFirestoreError(error, OperationType.GET, `users/${nextUser.uid}`);
+          try {
+            const snap = await getDoc(doc(db, 'users', nextUser.uid));
+            if (snap.exists() && mounted) {
+              const data = snap.data();
+              if (typeof data.farmName === 'string' && data.farmName.trim()) {
+                setFarmName(data.farmName);
+              }
+            }
+          } catch (error) {
+            if (navigator.onLine) {
+              try {
+                handleFirestoreError(error, OperationType.GET, `users/${nextUser.uid}`);
+              } catch {
+                // Non-fatal profile fetch error should not sign the user out
+              }
+            }
           }
+        } else {
+          setFlocks([]);
+          setProductions([]);
+          setPrices([]);
+          setEggCategories([]);
+          setBuyers([]);
+          setSales([]);
+          setFeedIngredients([]);
+          setFeedFormulations([]);
+          setExpenses([]);
+          setLoadingData(false);
         }
-      } else {
-        setFlocks([]);
-        setProductions([]);
-        setPrices([]);
-        setEggCategories([]);
-        setBuyers([]);
-        setSales([]);
-        setFeedIngredients([]);
-        setFeedFormulations([]);
-        setExpenses([]);
-        setLoadingData(false);
-      }
-    });
-    return unsub;
+      });
+    };
+
+    initAuth();
+
+    return () => {
+      mounted = false;
+      unsubAuth?.();
+    };
   }, []);
 
   const uid = user?.uid;
@@ -373,16 +423,25 @@ export default function App() {
     setSaleSignal((n) => n + 1);
   };
 
+  const handleSignOut = async () => {
+    if (Capacitor.isNativePlatform()) {
+      await FirebaseAuthentication.signOut().catch(() => undefined);
+    }
+    await signOut(auth);
+  };
+
   if (!authReady) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <div className="text-sm font-medium text-slate-600">Memuat aplikasi...</div>
+        <div className="text-sm font-medium text-slate-600">
+          Memulihkan sesi aplikasi...
+        </div>
       </div>
     );
   }
 
   if (!user || !uid) {
-    return <AuthGate />;
+    return <AuthGate initialError={authRedirectError} />;
   }
 
   const navItems: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
@@ -539,7 +598,7 @@ export default function App() {
 
           <button
             type="button"
-            onClick={() => signOut(auth)}
+            onClick={handleSignOut}
             className="w-full min-h-[40px] inline-flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-600 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"
           >
             <LogOut className="w-3.5 h-3.5 shrink-0" />

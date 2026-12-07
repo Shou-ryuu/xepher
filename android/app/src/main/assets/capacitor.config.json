@@ -1,0 +1,17 @@
+{
+	"appId": "com.telurlog.app",
+	"appName": "TelurLog",
+	"webDir": "dist",
+	"android": {
+		"allowMixedContent": false,
+		"backgroundColor": "#f8fafc"
+	},
+	"plugins": {
+		"FirebaseAuthentication": {
+			"skipNativeAuth": true,
+			"providers": [
+				"google.com"
+			]
+		}
+	}
+}
