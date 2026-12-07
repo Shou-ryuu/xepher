@@ -1,0 +1,513 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil peternak atau pemilik akun TelurLog",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID pengguna pemilik profil",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Nama tampilan pengguna",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "farmName": {
+          "type": "string",
+          "description": "Nama peternakan",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "displayName", "farmName", "createdAt", "updatedAt"]
+    },
+    "Flock": {
+      "title": "Flock",
+      "description": "Tabel kandang memuat nama kandang, tanggal masuk, umur masuk, populasi awal, dan populasi hidup terkini",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Nama kandang unik (maks. 50 karakter)",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "chickInDate": {
+          "type": "string",
+          "description": "Tanggal masuk ayam format YYYY-MM-DD",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "entryAgeDays": {
+          "type": "number",
+          "description": "Umur masuk dalam satuan hari (>= 0)"
+        },
+        "initialPopulation": {
+          "type": "number",
+          "description": "Populasi awal ekor"
+        },
+        "currentPopulation": {
+          "type": "number",
+          "description": "Populasi hidup terkini ekor"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["aktif", "sanitasi", "selesai", "non_aktif"]
+        },
+        "closedAtDate": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "chickInDate",
+        "entryAgeDays",
+        "initialPopulation",
+        "currentPopulation",
+        "status",
+        "closedAtDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DailyProduction": {
+      "title": "DailyProduction",
+      "description": "Pencatatan produksi telur harian disederhanakan: tanggal, kandang, populasi awal, telur normal, telur retak",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "flockId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "flockName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "date": {
+          "type": "string",
+          "description": "Tanggal pencatatan YYYY-MM-DD",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "populationCount": {
+          "type": "number",
+          "description": "Populasi awal saat pencatatan (> 0)"
+        },
+        "goodEggs": {
+          "type": "number",
+          "description": "Jumlah telur normal (butir >= 0)"
+        },
+        "crackedEggs": {
+          "type": "number",
+          "description": "Jumlah telur retak (butir >= 0)"
+        },
+        "totalEggs": {
+          "type": "number",
+          "description": "Total telur = telur_normal + telur_retak"
+        },
+        "hdpPercent": {
+          "type": "number",
+          "description": "Persentase Hen Day Production (%)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "flockId",
+        "flockName",
+        "date",
+        "populationCount",
+        "goodEggs",
+        "crackedEggs",
+        "totalEggs",
+        "hdpPercent",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EggPrice": {
+      "title": "EggPrice",
+      "description": "Master harga acuan telur per butir untuk kategori Normal, Tanggung, Kecil, dan Custom",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "normalPricePerEgg": { "type": "number" },
+        "mediumPricePerEgg": { "type": "number" },
+        "smallPricePerEgg": { "type": "number" },
+        "customPricePerEgg": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "date",
+        "normalPricePerEgg",
+        "mediumPricePerEgg",
+        "smallPricePerEgg",
+        "customPricePerEgg",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EggSale": {
+      "title": "EggSale",
+      "description": "Transaksi penjualan telur berdasarkan jumlah butir dan kategori (Normal, Tanggung, Kecil, Custom)",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "buyerName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "eggCategory": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "customCategoryName": { "type": "string", "maxLength": 100 },
+        "eggCount": { "type": "number" },
+        "pricePerEgg": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["tunai", "transfer", "tempo"] },
+        "paymentStatus": { "type": "string", "enum": ["lunas", "belum_lunas"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "date",
+        "buyerName",
+        "eggCategory",
+        "customCategoryName",
+        "eggCount",
+        "pricePerEgg",
+        "totalAmount",
+        "paymentMethod",
+        "paymentStatus",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EggCategoryItem": {
+      "title": "EggCategoryItem",
+      "description": "Master daftar kategori telur yang dapat ditambah, diubah, atau dihapus tanpa memengaruhi riwayat penjualan",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "defaultPricePerEgg": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "defaultPricePerEgg",
+        "isActive",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BuyerProfile": {
+      "title": "BuyerProfile",
+      "description": "Daftar kategori pembeli yang dapat diedit dengan harga per butir khusus per jenis telur tanpa mengubah riwayat penjualan lama",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "normalPricePerEgg": { "type": "number" },
+        "mediumPricePerEgg": { "type": "number" },
+        "smallPricePerEgg": { "type": "number" },
+        "customPricePerEgg": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "normalPricePerEgg",
+        "mediumPricePerEgg",
+        "smallPricePerEgg",
+        "customPricePerEgg",
+        "isActive",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FeedIngredient": {
+      "title": "FeedIngredient",
+      "description": "Master bahan pakan dan harga acuan per satuan (kg/sak/liter)",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "pricePerUnit": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "unit",
+        "pricePerUnit",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FeedFormulation": {
+      "title": "FeedFormulation",
+      "description": "Resep formulasi pakan dari komposisi bahan pakan dan estimasi biaya",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "items": {
+          "type": "array",
+          "description": "Komposisi bahan pakan (maks 20 bahan)"
+        },
+        "totalQuantity": { "type": "number" },
+        "totalCost": { "type": "number" },
+        "costPerKg": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "items",
+        "totalQuantity",
+        "totalCost",
+        "costPerKg",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FarmExpense": {
+      "title": "FarmExpense",
+      "description": "Catatan pengeluaran peternakan termasuk pembuatan ransum pakan, pembelian bahan pakan, dan operasional",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "pakan",
+            "obat_vaksin",
+            "operasional",
+            "peralatan",
+            "tenaga_kerja",
+            "lainnya"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "formulationId": { "type": "string", "maxLength": 128 },
+        "formulationName": { "type": "string", "maxLength": 100 },
+        "quantity": { "type": "number" },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "unitPrice": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "date",
+        "category",
+        "title",
+        "formulationId",
+        "formulationName",
+        "quantity",
+        "unit",
+        "unitPrice",
+        "totalAmount",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil peternak terisolasi per pemilik akun"
+    },
+    "/flocks/{flockId}": {
+      "schema": { "$ref": "#/entities/Flock" },
+      "description": "Data kandang dan populasi hidup terkini"
+    },
+    "/productions/{productionId}": {
+      "schema": { "$ref": "#/entities/DailyProduction" },
+      "description": "Pencatatan produksi telur harian (telur normal & retak)"
+    },
+    "/prices/{priceId}": {
+      "schema": { "$ref": "#/entities/EggPrice" },
+      "description": "Riwayat harga acuan telur per butir untuk setiap kategori"
+    },
+    "/sales/{saleId}": {
+      "schema": { "$ref": "#/entities/EggSale" },
+      "description": "Catatan penjualan telur per butir dan snapshot kategori"
+    },
+    "/eggCategories/{categoryId}": {
+      "schema": { "$ref": "#/entities/EggCategoryItem" },
+      "description": "Master daftar kategori telur yang dapat diedit sewaktu-waktu"
+    },
+    "/buyers/{buyerId}": {
+      "schema": { "$ref": "#/entities/BuyerProfile" },
+      "description": "Master daftar pembeli dengan harga acuan per jenis telur"
+    },
+    "/feedIngredients/{ingredientId}": {
+      "schema": { "$ref": "#/entities/FeedIngredient" },
+      "description": "Master bahan pakan beserta harga terkini per satuan"
+    },
+    "/feedFormulations/{formulationId}": {
+      "schema": { "$ref": "#/entities/FeedFormulation" },
+      "description": "Daftar formulasi atau racikan pakan dari bahan pakan"
+    },
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/FarmExpense" },
+      "description": "Catatan pengeluaran peternakan termasuk pakan dan operasional"
+    }
+  }
+}

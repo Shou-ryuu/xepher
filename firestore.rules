@@ -1,0 +1,530 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(ownerId) {
+      return isSignedIn() && request.auth.uid == ownerId;
+    }
+
+    function isValidDateStr(d) {
+      return d is string && d.size() == 10 && d.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'farmName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'displayName', 'farmName', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.farmName is string && data.farmName.size() >= 1 && data.farmName.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFlock(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'chickInDate', 'entryAgeDays',
+          'initialPopulation', 'currentPopulation', 'status', 'closedAtDate',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'chickInDate', 'entryAgeDays',
+          'initialPopulation', 'currentPopulation', 'status', 'closedAtDate',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 50
+        && isValidDateStr(data.chickInDate)
+        && data.entryAgeDays is number && data.entryAgeDays >= 0 && data.entryAgeDays <= 3650
+        && data.status in ['aktif', 'sanitasi', 'selesai', 'non_aktif']
+        && data.initialPopulation is number
+        && (data.status == 'sanitasi' ? data.initialPopulation >= 0 : data.initialPopulation >= 1)
+        && data.initialPopulation <= 10000000
+        && data.currentPopulation is number && data.currentPopulation >= 0 && data.currentPopulation <= 10000000
+        && data.closedAtDate is string && (data.closedAtDate == '' || isValidDateStr(data.closedAtDate))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProduction(data) {
+      return data.keys().hasAll([
+          'ownerId', 'flockId', 'flockName', 'date', 'populationCount',
+          'goodEggs', 'crackedEggs', 'totalEggs', 'hdpPercent',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'flockId', 'flockName', 'date', 'populationCount',
+          'goodEggs', 'crackedEggs', 'totalEggs', 'hdpPercent',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.flockId is string && isValidId(data.flockId)
+        && data.flockName is string && data.flockName.size() >= 1 && data.flockName.size() <= 50
+        && isValidDateStr(data.date)
+        && data.populationCount is number && data.populationCount >= 1 && data.populationCount <= 10000000
+        && data.goodEggs is number && data.goodEggs >= 0 && data.goodEggs <= 10000000
+        && data.crackedEggs is number && data.crackedEggs >= 0 && data.crackedEggs <= 10000000
+        && data.totalEggs is number && data.totalEggs >= 0 && data.totalEggs <= 20000000
+        && data.totalEggs == (data.goodEggs + data.crackedEggs)
+        && data.hdpPercent is number && data.hdpPercent >= 0 && data.hdpPercent <= 150
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrice(data) {
+      return data.keys().hasAll([
+          'ownerId', 'date', 'normalPricePerEgg', 'mediumPricePerEgg',
+          'smallPricePerEgg', 'customPricePerEgg', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'date', 'normalPricePerEgg', 'mediumPricePerEgg',
+          'smallPricePerEgg', 'customPricePerEgg', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && isValidDateStr(data.date)
+        && data.normalPricePerEgg is number && data.normalPricePerEgg >= 0 && data.normalPricePerEgg <= 10000000
+        && data.mediumPricePerEgg is number && data.mediumPricePerEgg >= 0 && data.mediumPricePerEgg <= 10000000
+        && data.smallPricePerEgg is number && data.smallPricePerEgg >= 0 && data.smallPricePerEgg <= 10000000
+        && data.customPricePerEgg is number && data.customPricePerEgg >= 0 && data.customPricePerEgg <= 10000000
+        && data.notes is string && data.notes.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSale(data) {
+      return data.keys().hasAll([
+          'ownerId', 'date', 'buyerName', 'eggCategory', 'customCategoryName',
+          'eggCount', 'pricePerEgg', 'totalAmount', 'paymentMethod',
+          'paymentStatus', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'date', 'buyerName', 'eggCategory', 'customCategoryName',
+          'eggCount', 'pricePerEgg', 'totalAmount', 'paymentMethod',
+          'paymentStatus', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && isValidDateStr(data.date)
+        && data.buyerName is string && data.buyerName.size() >= 1 && data.buyerName.size() <= 150
+        && data.eggCategory is string && data.eggCategory.size() >= 1 && data.eggCategory.size() <= 50
+        && data.customCategoryName is string && data.customCategoryName.size() <= 100
+        && (data.eggCategory == 'Custom' ? data.customCategoryName.size() >= 1 : data.customCategoryName == '')
+        && data.eggCount is number && data.eggCount >= 1 && data.eggCount <= 50000000
+        && data.pricePerEgg is number && data.pricePerEgg >= 0 && data.pricePerEgg <= 10000000
+        && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 100000000000
+        && data.totalAmount >= ((data.eggCount * data.pricePerEgg) - 1)
+        && data.totalAmount <= ((data.eggCount * data.pricePerEgg) + 1)
+        && data.paymentMethod in ['tunai', 'transfer', 'tempo']
+        && data.paymentStatus in ['lunas', 'belum_lunas']
+        && data.notes is string && data.notes.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEggCategory(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'defaultPricePerEgg', 'isActive',
+          'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'defaultPricePerEgg', 'isActive',
+          'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 50
+        && data.defaultPricePerEgg is number && data.defaultPricePerEgg >= 0 && data.defaultPricePerEgg <= 10000000
+        && data.isActive is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBuyer(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'normalPricePerEgg', 'mediumPricePerEgg',
+          'smallPricePerEgg', 'customPricePerEgg', 'isActive', 'notes',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'normalPricePerEgg', 'mediumPricePerEgg',
+          'smallPricePerEgg', 'customPricePerEgg', 'isActive', 'notes',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 150
+        && data.normalPricePerEgg is number && data.normalPricePerEgg >= 0 && data.normalPricePerEgg <= 10000000
+        && data.mediumPricePerEgg is number && data.mediumPricePerEgg >= 0 && data.mediumPricePerEgg <= 10000000
+        && data.smallPricePerEgg is number && data.smallPricePerEgg >= 0 && data.smallPricePerEgg <= 10000000
+        && data.customPricePerEgg is number && data.customPricePerEgg >= 0 && data.customPricePerEgg <= 10000000
+        && data.isActive is bool
+        && data.notes is string && data.notes.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFeedIngredient(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'unit', 'pricePerUnit', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'unit', 'pricePerUnit', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 20
+        && data.pricePerUnit is number && data.pricePerUnit >= 0 && data.pricePerUnit <= 10000000
+        && data.notes is string && data.notes.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFormulationItem(item) {
+      return item is map
+        && item.keys().hasAll(['ingredientId', 'ingredientName', 'quantity', 'unit', 'pricePerUnit'])
+        && item.keys().hasOnly(['ingredientId', 'ingredientName', 'quantity', 'unit', 'pricePerUnit'])
+        && item.ingredientId is string && isValidId(item.ingredientId)
+        && item.ingredientName is string && item.ingredientName.size() >= 1 && item.ingredientName.size() <= 100
+        && item.quantity is number && item.quantity > 0 && item.quantity <= 1000000
+        && item.unit is string && item.unit.size() >= 1 && item.unit.size() <= 20
+        && item.pricePerUnit is number && item.pricePerUnit >= 0 && item.pricePerUnit <= 10000000;
+    }
+
+    function isValidFeedFormulation(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'items', 'totalQuantity', 'totalCost',
+          'costPerKg', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'items', 'totalQuantity', 'totalCost',
+          'costPerKg', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 20
+        && isValidFormulationItem(data.items[0])
+        && data.totalQuantity is number && data.totalQuantity > 0 && data.totalQuantity <= 10000000
+        && data.totalCost is number && data.totalCost >= 0 && data.totalCost <= 100000000000
+        && data.costPerKg is number && data.costPerKg >= 0 && data.costPerKg <= 100000000
+        && data.notes is string && data.notes.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll([
+          'ownerId', 'date', 'category', 'title', 'formulationId',
+          'formulationName', 'quantity', 'unit', 'unitPrice',
+          'totalAmount', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'date', 'category', 'title', 'formulationId',
+          'formulationName', 'quantity', 'unit', 'unitPrice',
+          'totalAmount', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && isValidDateStr(data.date)
+        && data.category in ['pakan', 'obat_vaksin', 'operasional', 'peralatan', 'tenaga_kerja', 'lainnya']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 150
+        && data.formulationId is string && (data.formulationId == '' || isValidId(data.formulationId))
+        && data.formulationName is string && data.formulationName.size() <= 100
+        && data.quantity is number && data.quantity > 0 && data.quantity <= 50000000
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 20
+        && data.unitPrice is number && data.unitPrice >= 0 && data.unitPrice <= 1000000000
+        && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 100000000000
+        && data.totalAmount >= ((data.quantity * data.unitPrice) - 10)
+        && data.totalAmount <= ((data.quantity * data.unitPrice) + 10)
+        && data.notes is string && data.notes.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. User Profiles
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'farmName', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 2. Kandang / Flocks
+    match /flocks/{flockId} {
+      allow get: if isValidId(flockId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(flockId)
+        && isValidFlock(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(flockId)
+        && isValidFlock(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Edit kandang, close cycle, or start cycle (permits deleteField cleanup of deprecated fields)
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'chickInDate', 'entryAgeDays', 'initialPopulation',
+            'currentPopulation', 'status', 'closedAtDate', 'updatedAt',
+            'housingType', 'notes', 'batchCode', 'strain', 'capacity'
+          ])
+          // Action: Update live population only
+          || incoming().diff(existing()).affectedKeys().hasOnly(['currentPopulation', 'updatedAt'])
+        );
+      allow delete: if isVerified()
+        && isValidId(flockId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // 3. Pencatatan Produksi Telur Harian (disederhanakan)
+    match /productions/{productionId} {
+      allow get: if isValidId(productionId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(productionId)
+        && isValidProduction(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/flocks/$(incoming().flockId))
+        && get(/databases/$(database)/documents/flocks/$(incoming().flockId)).data.ownerId == request.auth.uid;
+      allow update: if isVerified()
+        && isValidId(productionId)
+        && isValidProduction(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/flocks/$(incoming().flockId))
+        && get(/databases/$(database)/documents/flocks/$(incoming().flockId)).data.ownerId == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'flockId', 'flockName', 'date', 'populationCount',
+          'goodEggs', 'crackedEggs', 'totalEggs', 'hdpPercent', 'updatedAt',
+          'brokenEggs', 'totalWeightKg', 'feedType', 'feedKg',
+          'mortality', 'culling', 'depletionCause', 'notes'
+        ]);
+      allow delete: if isVerified()
+        && isValidId(productionId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // 4. Egg Prices (per butir per kategori)
+    match /prices/{priceId} {
+      allow get: if isValidId(priceId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(priceId)
+        && isValidPrice(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(priceId)
+        && isValidPrice(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'date', 'normalPricePerEgg', 'mediumPricePerEgg',
+          'smallPricePerEgg', 'customPricePerEgg', 'notes', 'updatedAt',
+          'normalPricePerKg', 'crackedPricePerKg', 'pulletPricePerKg', 'trayPrice'
+        ]);
+      allow delete: if isVerified()
+        && isValidId(priceId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // 5. Egg Sales (penjualan per butir tanpa berat_kg)
+    match /sales/{saleId} {
+      allow get: if isValidId(saleId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(saleId)
+        && isValidSale(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(saleId)
+        && isValidSale(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'paymentMethod', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'buyerName', 'eggCategory', 'customCategoryName',
+            'eggCount', 'pricePerEgg', 'totalAmount', 'paymentMethod',
+            'paymentStatus', 'notes', 'updatedAt',
+            'grade', 'weightKg', 'pricePerKg'
+          ])
+        );
+      allow delete: if isVerified()
+        && isValidId(saleId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // 6. Master Egg Categories (editable list independent from sales history)
+    match /eggCategories/{categoryId} {
+      allow get: if isValidId(categoryId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(categoryId)
+        && isValidEggCategory(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(categoryId)
+        && isValidEggCategory(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'defaultPricePerEgg', 'isActive', 'sortOrder', 'updatedAt'
+        ]);
+      allow delete: if isVerified()
+        && isValidId(categoryId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // 7. Master Buyers (editable buyer list with per-buyer remembered egg prices)
+    match /buyers/{buyerId} {
+      allow get: if isValidId(buyerId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(buyerId)
+        && isValidBuyer(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(buyerId)
+        && isValidBuyer(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'normalPricePerEgg', 'mediumPricePerEgg',
+          'smallPricePerEgg', 'customPricePerEgg', 'isActive', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isVerified()
+        && isValidId(buyerId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // 8. Master Feed Ingredients (bahan pakan & harga per satuan)
+    match /feedIngredients/{ingredientId} {
+      allow get: if isValidId(ingredientId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(ingredientId)
+        && isValidFeedIngredient(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(ingredientId)
+        && isValidFeedIngredient(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'unit', 'pricePerUnit', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isVerified()
+        && isValidId(ingredientId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // 9. Feed Formulations (komposisi bahan pakan & harga pokok pakan)
+    match /feedFormulations/{formulationId} {
+      allow get: if isValidId(formulationId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(formulationId)
+        && isValidFeedFormulation(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(formulationId)
+        && isValidFeedFormulation(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'items', 'totalQuantity', 'totalCost', 'costPerKg', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isVerified()
+        && isValidId(formulationId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // 10. Farm Expenses (riwayat pengeluaran pakan & operasional)
+    match /expenses/{expenseId} {
+      allow get: if isValidId(expenseId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(expenseId)
+        && isValidExpense(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(expenseId)
+        && isValidExpense(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'date', 'category', 'title', 'formulationId', 'formulationName',
+          'quantity', 'unit', 'unitPrice', 'totalAmount', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isVerified()
+        && isValidId(expenseId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

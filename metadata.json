@@ -1,0 +1,6 @@
+{
+  "name": "TelurLog",
+  "description": "Aplikasi recording produksi harian telur, penjualan telur, manajemen harga, dan grafik Hen Day Production (HDP).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
